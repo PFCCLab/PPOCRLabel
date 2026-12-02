@@ -761,6 +761,10 @@ class Canvas(QWidget):
 
     def keyPressEvent(self, ev):
         key = ev.key()
+        modifiers = ev.modifiers()
+        ctrl = modifiers & Qt.ControlModifier
+        alt = modifiers & Qt.AltModifier
+
         shapesBackup = copy.deepcopy(self.shapes)
         if len(shapesBackup) == 0:
             return
@@ -774,13 +778,25 @@ class Canvas(QWidget):
         elif key == Qt.Key_Return and self.canCloseShape():
             self.finalise()
         elif key == Qt.Key_Left and self.selectedShapes:
-            self.moveOnePixel("Left")
+            if ctrl or alt:
+                self.resizeOnePixel("Left", ctrl, alt)
+            else:
+                self.moveOnePixel("Left")
         elif key == Qt.Key_Right and self.selectedShapes:
-            self.moveOnePixel("Right")
+            if ctrl or alt:
+                self.resizeOnePixel("Right", ctrl, alt)
+            else:
+                self.moveOnePixel("Right")
         elif key == Qt.Key_Up and self.selectedShapes:
-            self.moveOnePixel("Up")
+            if ctrl or alt:
+                self.resizeOnePixel("Up", ctrl, alt)
+            else:
+                self.moveOnePixel("Up")
         elif key == Qt.Key_Down and self.selectedShapes:
-            self.moveOnePixel("Down")
+            if ctrl or alt:
+                self.resizeOnePixel("Down", ctrl, alt)
+            else:
+                self.moveOnePixel("Down")
         elif key == Qt.Key_Z and self.selectedShapes:
             self.shape_move_index = 0
             select_shape = self.selectedShapes[0]
@@ -872,6 +888,69 @@ class Canvas(QWidget):
             self.selectedShape.points[3] += p
         else:
             self.selectedShape.points[self.shape_move_index] += p
+
+    def resizeOnePixel(self, direction, ctrl, alt):
+        if not self.selectedShapes:
+            return
+        for i in range(len(self.selectedShapes)):
+            self.selectedShape = self.selectedShapes[i]
+            points = self.selectedShape.points
+            if len(points) != 4:
+                continue
+
+            new_points = [QPointF(p.x(), p.y()) for p in points]
+
+            if ctrl and alt:
+                # Symmetrical resizing
+                if direction in ["Right", "Up"]:  # Expand
+                    new_points[0] += QPointF(-1, -1)
+                    new_points[1] += QPointF(1, -1)
+                    new_points[2] += QPointF(1, 1)
+                    new_points[3] += QPointF(-1, 1)
+                else:  # Shrink
+                    new_points[0] += QPointF(1, 1)
+                    new_points[1] += QPointF(-1, 1)
+                    new_points[2] += QPointF(-1, -1)
+                    new_points[3] += QPointF(1, -1)
+            elif ctrl:
+                # Right & Bottom Edges
+                if direction == "Right":  # Move Right Edge OUT
+                    new_points[1] += QPointF(1, 0)
+                    new_points[2] += QPointF(1, 0)
+                elif direction == "Left":  # Move Right Edge IN
+                    new_points[1] += QPointF(-1, 0)
+                    new_points[2] += QPointF(-1, 0)
+                elif direction == "Down":  # Move Bottom Edge OUT
+                    new_points[2] += QPointF(0, 1)
+                    new_points[3] += QPointF(0, 1)
+                elif direction == "Up":  # Move Bottom Edge IN
+                    new_points[2] += QPointF(0, -1)
+                    new_points[3] += QPointF(0, -1)
+            elif alt:
+                # Left & Top Edges
+                if direction == "Left":  # Move Left Edge OUT
+                    new_points[0] += QPointF(-1, 0)
+                    new_points[3] += QPointF(-1, 0)
+                elif direction == "Right":  # Move Left Edge IN
+                    new_points[0] += QPointF(1, 0)
+                    new_points[3] += QPointF(1, 0)
+                elif direction == "Up":  # Move Top Edge OUT
+                    new_points[0] += QPointF(0, -1)
+                    new_points[1] += QPointF(0, -1)
+                elif direction == "Down":  # Move Top Edge IN
+                    new_points[0] += QPointF(0, 1)
+                    new_points[1] += QPointF(0, 1)
+
+            # Check if out of bounds
+            if not any(self.outOfPixmap(p) for p in new_points):
+                for j in range(len(points)):
+                    points[j].setX(new_points[j].x())
+                    points[j].setY(new_points[j].y())
+
+        shapesBackup = copy.deepcopy(self.shapes)
+        self.shapesBackups.append(shapesBackup)
+        self.shapeMoved.emit()
+        self.repaint()
 
     def moveOutOfBound(self, step):
         points = [p1 + p2 for p1, p2 in zip(self.selectedShape.points, [step] * 4)]
